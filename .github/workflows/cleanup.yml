@@ -20,8 +20,11 @@ jobs:
           MAX_AGE_DAYS: '7'
         run: |
           cutoff=$(date -u -d "-${MAX_AGE_DAYS} days" +%s)
-          gh api "repos/$REPO/releases/tags/$TAG" \
-            --jq '.assets[] | "\(.id) \(.created_at) \(.name)"' |
+          # Resolve the permanent release id by tag, then page through ALL assets
+          # (the release object itself carries only the first page).
+          rid=$(gh api "repos/$REPO/releases/tags/$TAG" --jq '.id')
+          gh api --paginate "repos/$REPO/releases/$rid/assets?per_page=100" \
+            --jq '.[] | "\(.id) \(.created_at) \(.name)"' |
           while read -r id created name; do
             ts=$(date -u -d "$created" +%s)
             if [ "$ts" -lt "$cutoff" ]; then
