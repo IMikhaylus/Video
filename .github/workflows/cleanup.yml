@@ -1,0 +1,33 @@
+name: Cleanup old videos
+
+on:
+  schedule:
+    - cron: '0 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Delete assets older than 7 days
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          TAG: storage
+          MAX_AGE_DAYS: '7'
+        run: |
+          cutoff=$(date -u -d "-${MAX_AGE_DAYS} days" +%s)
+          gh api "repos/$REPO/releases/tags/$TAG" \
+            --jq '.assets[] | "\(.id) \(.created_at) \(.name)"' |
+          while read -r id created name; do
+            ts=$(date -u -d "$created" +%s)
+            if [ "$ts" -lt "$cutoff" ]; then
+              echo "deleting $name (uploaded $created)"
+              gh api -X DELETE "repos/$REPO/releases/assets/$id"
+            else
+              echo "keeping  $name (uploaded $created)"
+            fi
+          done
